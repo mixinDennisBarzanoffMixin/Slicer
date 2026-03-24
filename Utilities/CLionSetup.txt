@@ -1,0 +1,215 @@
+CLion + Slicer — Qt not found / no Run button
+=============================================
+
+What is actually wrong
+----------------------
+Slicer must be configured with:
+
+  Source (where CMakeLists.txt is):  <your-repo>/Slicer
+  Build directory (CMake -B):        <your-repo>/Slicer/build/Slicer-build
+
+CLion's default **Debug** profile uses **cmake-build-debug** next to the sources.
+That is a **new, empty** build tree → no Qt5_DIR in the cache → "Qt 5.15 was not
+found". Changing the dropdown to "Debug" does **not** fix that by itself; the
+**build directory** must be **build/Slicer-build** (where your real Ninja build
+already succeeded).
+
+Your machine already has a good cache, for example:
+
+  Qt5_DIR=/opt/homebrew/opt/qt@5/lib/cmake/Qt5
+  (from build/Slicer-build/CMakeCache.txt)
+
+You are not missing Qt on the system — CLion is just configuring the wrong
+build folder.
+
+Where is "CMake" in CLion? (macOS)
+----------------------------------
+There is often no top-level "CMake" in the left sidebar.
+
+  • Menu: **CLion → Settings…** (or **Preferences…** on older versions).
+    Shortcut: **⌘ ,**
+
+  • In the Settings window, use the **search box at the top** and type:
+    **cmake**
+    Open: **Build, Execution, Deployment → CMake**
+
+  • Or: **Help → Find Action…** (**⇧⌘A**), type: **CMake Settings**
+
+  • New UI: open **Settings** from the main menu / gear, then search **cmake**
+    the same way.
+
+Fix without presets (works in any CLion that supports CMake)
+------------------------------------------------------------
+1. **Settings → CMake** (see above).
+
+2. Either edit the **Debug** profile or add a new one (e.g. name it
+   **Slicer-build**).
+
+3. Set **Build directory** (sometimes labeled "Generation path" or similar) to
+   the **absolute** path:
+
+     /Users/Apple/Documents/Github/Slicer/build/Slicer-build
+
+   Use your real username/path if different. Do **not** use
+   .../Slicer/cmake-build-debug.
+
+4. **Build type / CMake options:** Your existing cache may be **Release**.
+   If CLion keeps passing **CMAKE_BUILD_TYPE=Debug**, CMake may try to
+   reconfigure everything. To stay aligned with the current cache, you can set
+   the profile's build type to **Release** or add in "CMake options":
+
+     -DCMAKE_BUILD_TYPE=Release
+
+   (For nicer debugging later, a **RelWithDebInfo** rebuild is a separate
+   step; first goal is a green configure using **build/Slicer-build**.)
+
+5. **Apply → Reload CMake Project** (or trust auto-reload).
+
+6. **Run → Edit Configurations…** → your **Slicer** / **Slicer (AppLauncher)**
+   application → **CMake profile** (or similar) must be the profile whose
+   build directory is **build/Slicer-build**.
+
+   The **CONFIG_NAME** in .run/Slicer_AppLauncher.run.xml must match the
+   **exact name** of that CMake profile tab (e.g. **Slicer-build** or
+   **clion-slicer-build**). If the names differ, edit the run config in the UI
+   or change CONFIG_NAME to match.
+
+7. **Executable must be the AppLauncher, not the .app binary** (see next
+   section). CLion’s CMake target **Slicer** points at the bundle executable
+   inside **bin/Slicer.app/...** by default; that path skips the launcher and
+   triggers **libPythonQt.dylib** errors.
+
+dyld: Library not loaded: libPythonQt.dylib (macOS)
+---------------------------------------------------
+**Cause:** The real GUI binary lives at:
+
+  build/Slicer-build/bin/Slicer.app/Contents/MacOS/Slicer
+
+CTK libraries load **libPythonQt.dylib** by a **short name**. That library is
+on the **launcher’s** library path (see **SlicerLauncherSettings.ini** →
+**[LibraryPaths]**, entry for **PythonQt-build**), not necessarily next to the
+binary inside **MacOS/**.
+
+The small **AppLauncher** executable in the build tree root reads that ini,
+sets **DYLD_LIBRARY_PATH** (and related), then starts the **.app** binary. If
+you run **MacOS/Slicer** directly (or CLion’s default for target **Slicer**),
+those paths are never applied → **libPythonQt.dylib** fails to load.
+
+**Fix in CLion**
+
+  **Run → Edit Configurations…** → select **Slicer (AppLauncher)** (or your
+  Slicer CMake Application config):
+
+  • **Executable:** choose **Custom** / **Specify** (not “Target-provided” /
+    the path ending in **.../MacOS/Slicer**). Set it to:
+
+      <your-repo>/build/Slicer-build/Slicer
+
+    (the ~11 MB Mach-O next to **SlicerLauncherSettings.ini**, **not** inside
+    **Slicer.app**.)
+
+  • **Working directory:**
+
+      <your-repo>/build/Slicer-build
+
+  • Keep **Target** = **Slicer** if you want CLion to rebuild before launch;
+    only the **Executable** override changes what actually runs.
+
+**Fix in Terminal**
+
+  cd /path/to/build/Slicer-build
+  ./Slicer
+
+**Do not** rely on only:
+
+  .../bin/Slicer.app/Contents/MacOS/Slicer
+
+macOS console: SecTaskLoadEntitlements / SecTaskCopyDebugDescription
+-------------------------------------------------------------------
+When launching a **local dev** **Slicer** (unsigned or ad hoc signed), the
+system may log lines such as **SecTaskLoadEntitlements failed error=22** and
+**SecTaskCopyDebugDescription**. That is normal entitlement lookup noise on
+custom builds; if the application **window opens and runs**, you can ignore it.
+
+Breakpoints (why Release did not stop, what to build)
+-----------------------------------------------------
+**Release** strips or omits line-table debug info, so CLion/LLDB often **never
+binds** breakpoints in `.cxx` files.
+
+1. **Use RelWithDebInfo** (recommended: still optimized, but debuggable) or
+   **Debug** (slower, larger) for the **inner** tree **build/Slicer-build**.
+
+2. **Reconfigure** (once), then **rebuild** the libraries you touch:
+
+     cd /path/to/build/Slicer-build
+     cmake -DCMAKE_BUILD_TYPE=RelWithDebInfo .
+     ninja qSlicerBaseQTApp
+
+   After switching build type, Ninja may rebuild many dependencies the first
+   time; that is expected.
+
+3. In **CLion**, set the same build type on your CMake profile (**Settings →
+   CMake** → profile → **Build type** or **CMake options**), then **Reload
+   CMake**, so the IDE matches **CMakeCache.txt** (avoid fighting **Release**
+   in the UI vs **RelWithDebInfo** in the cache).
+
+4. Start with **Debug** (bug icon), not **Run**. Prefer the **Executable**
+   override = **.../build/Slicer-build/Slicer** (AppLauncher) **unless** you hit
+   the **Apple Silicon arch mismatch** below — then use **Attach to Process**.
+
+5. **Check symbols** (optional):
+
+     dwarfdump --verify /path/to/build/Slicer-build/bin/libqSlicerBaseQTApp.dylib
+
+   **No errors** → line breakpoints in **Base/QTApp** can work.
+
+6. If breakpoints stay **hollow** but DWARF is OK: **Settings → Build,
+   Execution, Deployment → Debugger** → add a **path mapping** from the path
+   baked into the binary (see LLDB **image list** or breakpoint detail) to your
+   checkout (**File → Settings → …** on macOS).
+
+Apple Silicon: launcher x86_64 vs Slicer arm64 (breakpoints never bind)
+-----------------------------------------------------------------------
+Prebuilt **CTK AppLauncher** for macOS is shipped as **macosx-amd64** (x86_64).
+Your **Slicer.app** binary and **libqSlicerBaseQTApp.dylib** are often **arm64**
+(native). Check:
+
+  file .../build/Slicer-build/Slicer
+  file .../build/Slicer-build/bin/Slicer.app/Contents/MacOS/Slicer
+
+If the launcher is **x86_64** and the **.app** **Slicer** is **arm64**, the
+**real UI runs in the arm64 process**. Debugging only **.../Slicer-build/Slicer**
+attaches LLDB to **Rosetta**; breakpoints in Slicer/Qt code stay **disabled** or
+never fire.
+
+**Workaround (usual):**
+
+  1. Terminal: `cd .../build/Slicer-build && ./Slicer` (start Slicer).
+  2. CLion: **Run → Attach to Process…** → pick **Slicer** (Mach-O **arm64**).
+  3. Set breakpoints, reproduce in the UI.
+
+**Longer-term:** build **commontk/AppLauncher** from source as **arm64** and wire
+**CTKAppLauncher_DIR** to that install so **Slicer-build/Slicer** matches your
+app architecture (upstream release assets are amd64-only as of v0.1.34).
+
+The **CMake preset** **clion-slicer-build** in this repo sets
+**CMAKE_BUILD_TYPE=RelWithDebInfo** so new configures stay debuggable.
+
+Optional: CMake presets
+-----------------------
+If your CLion version shows **CMake presets** and loads **CMakePresets.json**,
+you can enable the preset **clion-slicer-build** (same **build/Slicer-build**
+path). If you do not see presets, the manual build directory steps above are
+enough.
+
+Cleanup
+-------
+You may remove the mistaken tree (optional):
+
+  rm -rf /Users/Apple/Documents/Github/Slicer/cmake-build-debug
+
+Prerequisite
+------------
+**build/Slicer-build** must already exist from a normal Slicer superbuild /
+Ninja configure. If that folder does not exist, fix that first (official Slicer
+build docs), then point CLion at that folder.

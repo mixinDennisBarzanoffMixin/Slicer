@@ -1,0 +1,6 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="true" name="Slicer (AppLauncher)" type="CMakeRunConfiguration" factoryName="Application" PROGRAM_PARAMS="" REDIRECT_INPUT="false" ELEVATE="false" USE_MONO="false" PASS_PARENT_ENVS_2="true" PROJECT_NAME="Slicer" TARGET_NAME="Slicer" CONFIG_NAME="clion-slicer-build" RUN_TARGET_PROJECT_NAME="Slicer" RUN_TARGET_NAME="Slicer">
+    <envs />
+    <method v="2" />
+  </configuration>
+</component>
