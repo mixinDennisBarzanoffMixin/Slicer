@@ -34,6 +34,7 @@
 #include <QPushButton>
 #include <QQueue>
 #include <QSettings>
+#include <QSizePolicy>
 #include <QShowEvent>
 #include <QSignalMapper>
 #include <QStyle>
@@ -72,6 +73,7 @@
 #include "qSlicerModuleManager.h"
 #include "qSlicerModulesMenu.h"
 #include "qSlicerModuleSelectorToolBar.h"
+#include "qSlicerQuickCommandWidget.h"
 #include "qSlicerIOManager.h"
 
 // qMRML includes
@@ -431,6 +433,25 @@ void qSlicerMainWindowPrivate::setupUi(QMainWindow* mainWindow)
   // to use the full width of the application window.
   q->setCorner(Qt::BottomLeftCorner, Qt::LeftDockWidgetArea);
   q->setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
+
+  //----------------------------------------------------------------------------
+  // Menu bar command palette (fuzzy search over menus, modules, and toolbars)
+  //----------------------------------------------------------------------------
+  this->QuickCommandWidget = new qSlicerQuickCommandWidget(q);
+  this->QuickCommandWidget->setObjectName(QStringLiteral("QuickCommandWidget"));
+  // macOS uses a native menu bar: QMainWindow's QMenuBar is not shown, so a
+  // corner widget there is invisible. Put the field on the module toolbar instead.
+  if (q->menuBar()->isNativeMenuBar())
+  {
+    QWidget* quickCommandSpacer = new QWidget(q);
+    quickCommandSpacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    this->ModuleSelectorToolBar->addWidget(quickCommandSpacer);
+    this->ModuleSelectorToolBar->addWidget(this->QuickCommandWidget);
+  }
+  else
+  {
+    q->menuBar()->setCornerWidget(this->QuickCommandWidget, Qt::TopRightCorner);
+  }
 }
 
 //-----------------------------------------------------------------------------

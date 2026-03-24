@@ -33,6 +33,7 @@ class QToolButton;
 #include "ui_qSlicerMainWindow.h"
 
 class qSlicerModuleSelectorToolBar;
+class qSlicerQuickCommandWidget;
 class qSlicerMainWindowPrivate;
 class qSlicerLayoutManager;
 
@@ -85,6 +86,7 @@ public:
   bool                            ErrorLogIconIsHighlighted{ false };
   QToolButton*                    LayoutButton{ nullptr };
   qSlicerModuleSelectorToolBar*   ModuleSelectorToolBar{ nullptr };
+  qSlicerQuickCommandWidget*      QuickCommandWidget{ nullptr };
   QStringList                     FavoriteModules;
   // In case of a custom CentralWidget is used, the layout manager may get deleted.
   // Use QPointer to detect if the underlying object is deleted.

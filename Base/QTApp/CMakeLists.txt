@@ -26,6 +26,8 @@ set(KIT_SRCS
   qSlicerErrorReportDialog.h
   qSlicerMainWindow.cxx
   qSlicerMainWindow.h
+  qSlicerQuickCommandWidget.cxx
+  qSlicerQuickCommandWidget.h
   )
 
 # UI files
@@ -40,6 +42,7 @@ set(KIT_target_libraries
   # ${QT_LIBRARIES} # Not needed: All dependencies are transitively satisfied by other targets
   qSlicerModulesCore
   qSlicerBaseQTCLI
+  qSlicerBaseQTGUI
   )
 
 # Resources
